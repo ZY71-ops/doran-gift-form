@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản trị</title>
+  <style>
+    body { font-family:system-ui,-apple-system,sans-serif; background:#f4f7f7; margin:0; padding:20px; color:#111827; }
+    .box { max-width:1100px; margin:0 auto; background:#fff; border:1px solid #d8e2e0; border-radius:14px; padding:20px; margin-bottom:16px; }
+    input, textarea { width:100%; padding:9px 11px; border:1px solid #d8e2e0; border-radius:8px; box-sizing:border-box; }
+    button { background:#1da69a; color:#fff; border:none; border-radius:8px; padding:9px 14px; font-weight:700; cursor:pointer; }
+    button.danger { background:#dc2626; }
+    button.sec { background:#fff; color:#111; border:1px solid #d8e2e0; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { border-bottom:1px solid #e5e7eb; padding:8px; text-align:left; vertical-align:top; }
+    .proof-thumb { width:46px; height:46px; object-fit:cover; border-radius:6px; margin-right:4px; cursor:pointer; border:1px solid #ddd; }
+    .dup { color:#b91c1c; font-weight:700; }
+    .modal { position:fixed; inset:0; background:rgba(0,0,0,.75); display:none; align-items:center; justify-content:center; padding:16px; }
+    .modal img { max-width:92vw; max-height:88vh; border-radius:10px; }
+  </style>
+</head>
+<body>
+  <div class="box" id="loginBox" style="max-width:420px;margin:60px auto;">
+    <h2>Đăng nhập quản trị</h2>
+    <input type="password" id="passInput" placeholder="Nhập mật khẩu">
+    <div style="margin-top:10px;"><button id="loginBtn">Vào trang</button></div>
+    <p id="loginErr" style="color:#b91c1c;"></p>
+  </div>
+
+  <div id="panel" style="display:none;">
+    <div class="box">
+      <div class="row" style="justify-content:space-between;">
+        <h2 style="margin:0;">Tổng hợp bài gửi</h2>
+        <div class="row" style="margin:0;">
+          <input id="search" placeholder="Tìm tên, link, câu trả lời..." style="width:240px;">
+          <button class="sec" id="csvBtn">Tải CSV</button>
+          <button class="sec" id="refreshBtn">Tải lại</button>
+        </div>
+      </div>
+      <div style="overflow:auto;">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Threads</th><th>Facebook</th><th>Proof</th><th>Câu trả lời</th><th>Ghi chú</th><th>Giờ gửi</th><th>Trùng</th><th>Xóa</th></tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>Cài đặt form</h2>
+      <div class="row">
+        <div style="flex:1;"><label>Tiêu đề</label><input id="sTitle"></div>
+        <div style="width:160px;"><label>Giới hạn suất (0=∞)</label><input type="number" id="sLimit" min="0"></div>
+      </div>
+      <div class="row"><div style="flex:1;"><label>Lời nhắn đầu form</label><textarea id="sSub"></textarea></div></div>
+      <div class="row"><div style="flex:1;"><label>Lưu ý trên nút Gửi</label><textarea id="sNotice"></textarea></div></div>
+      <div class="row">
+        <div style="flex:1;"><label>Link group</label><input id="sGroupUrl"></div>
+        <div style="width:200px;"><label>Chữ trên nút</label><input id="sGroupLabel"></div>
+      </div>
+      <div><label>Câu hỏi thêm</label><div id="qList"></div><button class="sec" id="addQ">+ Thêm câu hỏi</button></div>
+      <div style="margin-top:12px;"><label><input type="checkbox" id="sClosed"> Tạm đóng nhận bài</label></div>
+      <div style="margin-top:12px;"><button id="saveSetBtn">Lưu cài đặt</button> <span id="setMsg"></span></div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal" onclick="this.style.display='none'"><img id="modalImg"></div>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbz9m6kWPU4es2BgJDgnS9YO_9OG5cISBghgn9vPHeOadoD8n36ILtpmrRQWNqNZ_SrU8g/exec';
+    let PASS = '';
+    let items = [];
+
+    async function api(body) {
+      const r = await fetch(API_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({ ...body, password:PASS }) });
+      return r.json();
+    }
+
+    document.getElementById('loginBtn').onclick = async () => {
+      PASS = document.getElementById('passInput').value;
+      const r = await api({ action:'adminLogin' });
+      if (!r.success) { document.getElementById('loginErr').textContent = r.message; return; }
+      document.getElementById('loginBox').style.display = 'none';
+      document.getElementById('panel').style.display = 'block';
+      loadAll();
+    };
+
+    async function loadAll() {
+      const r = await api({ action:'list' });
+      if (!r.success) return;
+      items = r.items || [];
+      renderTable();
+      fillSettings(r.settings || {});
+    }
+
+    function norm(u) { return String(u||'').toLowerCase().replace(/^https?:\/\/(www\.)?/,'').replace('threads.net/','threads.com/').replace('fb.com/','facebook.com/').split('?')[0].replace(/\/+$/,''); }
+
+    function renderTable() {
+      const q = document.getElementById('search').value.trim().toLowerCase();
+      const mapT = {}, mapF = {};
+      items.forEach(it => { const t = norm(it.threadsLink), f = norm(it.fbLink); mapT[t]=(mapT[t]||0)+1; mapF[f]=(mapF[f]||0)+1; });
+
+      const tb = document.getElementById('tbody');
+      tb.innerHTML = '';
+      items.filter(it => !q || JSON.stringify(it).toLowerCase().includes(q)).forEach((it, idx) => {
+        const isDup = (mapT[norm(it.threadsLink)] > 1) || (mapF[norm(it.fbLink)] > 1);
+        const tr = document.createElement('tr');
+        const imgs = (it.proofUrls || []).map(u => `<img class="proof-thumb" src="${u}" onclick="openImg('${u}')">`).join('');
+        tr.innerHTML = `
+          <td>${idx + 1}</td>
+          <td><b>${esc(it.threadsName)}</b><br><a href="${esc(it.threadsLink)}" target="_blank">Link</a></td>
+          <td><b>${esc(it.fbName)}</b><br><a href="${esc(it.fbLink)}" target="_blank">Link</a></td>
+          <td>${imgs}</td>
+          <td>${esc(it.answers)}</td>
+          <td>${esc(it.note)}</td>
+          <td>${esc(new Date(it.time).toLocaleString('vi-VN'))}</td>
+          <td class="${isDup?'dup':''}">${isDup?'Trùng link':''}</td>
+          <td><button class="danger" onclick="delRow(${it.rowIndex})">Xóa</button></td>
+        `;
+        tb.appendChild(tr);
+      });
+    }
+
+    window.openImg = u => { document.getElementById('modalImg').src = u; document.getElementById('modal').style.display = 'flex'; };
+    window.delRow = async rowIndex => {
+      if (!confirm('Xóa bài này, xóa luôn ảnh và trả suất?')) return;
+      const r = await api({ action:'delete', rowIndex });
+      alert(r.message || 'Xong');
+      loadAll();
+    };
+
+    document.getElementById('search').oninput = renderTable;
+    document.getElementById('refreshBtn').onclick = loadAll;
+
+    document.getElementById('csvBtn').onclick = () => {
+      const headers = ['STT','Tên Threads','Link Threads','Tên Facebook','Link Facebook','Câu trả lời','Ghi chú','Giờ gửi'];
+      const lines = [headers.join(',')];
+      items.forEach((it, i) => {
+        const row = [i+1,it.threadsName,it.threadsLink,it.fbName,it.fbLink,it.answers,it.note,it.time]
+          .map(v => `"${String(v||'').replace(/"/g,'""')}"`);
+        lines.push(row.join(','));
+      });
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type:'text/csv;charset=utf-8;' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'tong-hop.csv'; a.click();
+    };
+
+    function fillSettings(s) {
+      document.getElementById('sTitle').value = s.title || '';
+      document.getElementById('sLimit').value = s.limit ?? 0;
+      document.getElementById('sSub').value = s.subtitle || '';
+      document.getElementById('sNotice').value = s.notice || '';
+      document.getElementById('sGroupUrl').value = s.groupUrl || '';
+      document.getElementById('sGroupLabel').value = s.groupLabel || 'Vào group';
+      document.getElementById('sClosed').checked = Boolean(s.closed);
+      const ql = document.getElementById('qList'); ql.innerHTML = '';
+      (s.questions || []).forEach(q => addQRow(q.text, q.required));
+    }
+    function addQRow(text='', req=true) {
+      const d = document.createElement('div'); d.className = 'row';
+      d.innerHTML = `<input class="qt" value="${esc(text)}" placeholder="Câu hỏi"><label><input type="checkbox" class="qr" ${req?'checked':''}> Bắt buộc</label><button class="sec" onclick="this.parentElement.remove()">Xóa</button>`;
+      document.getElementById('qList').appendChild(d);
+    }
+    document.getElementById('addQ').onclick = () => addQRow('', true);
+    document.getElementById('saveSetBtn').onclick = async () => {
+      const questions = Array.from(document.querySelectorAll('#qList .row')).map(r => ({ text:r.querySelector('.qt').value.trim(), required:r.querySelector('.qr').checked })).filter(q=>q.text);
+      const r = await api({
+        action:'saveSettings',
+        settings:{
+          title:document.getElementById('sTitle').value.trim(),
+          limit:Number(document.getElementById('sLimit').value||0),
+          subtitle:document.getElementById('sSub').value.trim(),
+          notice:document.getElementById('sNotice').value.trim(),
+          groupUrl:document.getElementById('sGroupUrl').value.trim(),
+          groupLabel:document.getElementById('sGroupLabel').value.trim()||'Vào group',
+          closed:document.getElementById('sClosed').checked,
+          questions
+        }
+      });
+      document.getElementById('setMsg').textContent = r.message || '';
+    };
+
+    function esc(s){ return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  </script>
+</body>
+</html>

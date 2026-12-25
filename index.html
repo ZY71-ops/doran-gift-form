@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GIFT FOR DORAN'S FANS</title>
+  <style>
+    :root { --teal:#1da69a; --teal-dark:#15877d; --soft:#dff5f2; --bg:#f4f7f7; --border:#d8e2e0; --muted:#6b7280; }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
+    body { margin:0; background:var(--bg); color:#111827; padding:24px 14px 60px; }
+    .wrap { max-width:760px; margin:0 auto; }
+    h1 { margin:0 0 6px; font-size:30px; }
+    .sub { margin:0 0 12px; color:var(--muted); }
+    .badge { display:inline-block; padding:6px 12px; border-radius:999px; background:var(--soft); color:var(--teal-dark); font-weight:700; font-size:13px; margin-bottom:14px; }
+    .card { background:#fff; border:1px solid var(--border); border-radius:14px; padding:20px; margin-bottom:14px; }
+    .group-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    @media (max-width:640px){ .grid-2{ grid-template-columns:1fr; } }
+    .field { margin-bottom:14px; }
+    label { display:block; font-weight:700; font-size:14px; margin-bottom:6px; }
+    .req { color:#dc2626; }
+    input, textarea { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font-size:14px; }
+    textarea { min-height:80px; resize:vertical; }
+    .drop { border:1.5px dashed #9ecbc6; border-radius:12px; padding:14px; background:#fafdfc; display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    .pick { width:96px; height:96px; border:1.5px dashed var(--teal); border-radius:10px; background:#fff; color:var(--teal-dark); font-weight:700; cursor:pointer; }
+    .thumb { position:relative; width:96px; height:96px; border-radius:10px; overflow:hidden; border:1px solid var(--border); }
+    .thumb img { width:100%; height:100%; object-fit:cover; }
+    .thumb button { position:absolute; top:4px; right:4px; width:22px; height:22px; border:none; border-radius:999px; background:rgba(0,0,0,.7); color:#fff; cursor:pointer; }
+    .notice { background:#f8fafc; border-left:3px solid var(--teal); padding:10px 12px; border-radius:8px; font-size:13px; color:var(--muted); margin-bottom:12px; white-space:pre-line; }
+    .btn { background:var(--teal); color:#fff; border:none; border-radius:10px; padding:12px 22px; font-weight:700; font-size:15px; cursor:pointer; text-decoration:none; display:inline-block; }
+    .btn:disabled { background:#9ca3af; cursor:not-allowed; }
+    .msg { margin-top:12px; font-weight:600; }
+    .err { color:#b91c1c; }
+    .done { text-align:center; padding:32px 16px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="mainView">
+      <h1 id="title">Đăng ký nhận quà</h1>
+      <p class="sub" id="subtitle"></p>
+      <div class="badge" id="badge">Đang tải...</div>
+
+      <div class="card group-bar" id="groupBox" style="display:none;">
+        <span>Nhấn gửi yêu cầu vào group để mình duyệt khi trúng slot nha</span>
+        <a class="btn" id="groupBtn" target="_blank" rel="noopener">Vào group</a>
+      </div>
+
+      <form class="card" id="form">
+        <div class="grid-2">
+          <div class="field"><label>1. Tên Threads <span class="req">*</span></label><input id="tName" required placeholder="@ten.threads"></div>
+          <div class="field"><label>2. Link Threads <span class="req">*</span></label><input id="tLink" required placeholder="https://www.threads.com/@..."></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>3. Tên Facebook <span class="req">*</span></label><input id="fName" required placeholder="Tên hiển thị Facebook"></div>
+          <div class="field"><label>4. Link Facebook <span class="req">*</span></label><input id="fLink" required placeholder="https://www.facebook.com/..."></div>
+        </div>
+
+        <div class="field">
+          <label>5. Ảnh proof (tối đa 4 ảnh, tự nén ~200 KB) <span class="req">*</span></label>
+          <div class="drop" id="drop">
+            <button type="button" class="pick" id="pickBtn">+<br>Chọn ảnh</button>
+            <div id="thumbs" style="display:flex;gap:10px;flex-wrap:wrap;"></div>
+          </div>
+          <input type="file" id="fileInput" accept="image/*" multiple hidden>
+        </div>
+
+        <div id="qBox"></div>
+
+        <div class="field">
+          <label>7. Ghi chú cho mình (không bắt buộc)</label>
+          <textarea id="note" placeholder="Muốn nhắn gì thêm thì viết ở đây nha"></textarea>
+        </div>
+
+        <div class="notice" id="noticeBox" style="display:none;"></div>
+        <button class="btn" id="submitBtn" type="submit">Gửi</button>
+        <div class="msg err" id="errMsg"></div>
+      </form>
+    </div>
+
+    <div class="card done" id="doneView" style="display:none;">
+      <h2>Đã nhận bài của bạn</h2>
+      <p class="sub">Bài đã gửi không thể chỉnh sửa thêm.</p>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbz9m6kWPU4es2BgJDgnS9YO_9OG5cISBghgn9vPHeOadoD8n36ILtpmrRQWNqNZ_SrU8g/exec';
+    const LOCK_KEY = 'gift_form_submitted_' + API_URL.slice(-12);
+    let questions = [];
+    let compressedFiles = [];
+
+    if (localStorage.getItem(LOCK_KEY) === '1') {
+      document.getElementById('mainView').style.display = 'none';
+      document.getElementById('doneView').style.display = 'block';
+    }
+
+    async function compressTo200KB(file) {
+      const img = await new Promise((res, rej) => {
+        const im = new Image();
+        im.onload = () => res(im);
+        im.onerror = rej;
+        im.src = URL.createObjectURL(file);
+      });
+      let scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+      let quality = 0.8;
+      let dataUrl = '';
+      const canvas = document.createElement('canvas');
+
+      for (let i = 0; i < 8; i++) {
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const approxBytes = Math.round((dataUrl.length * 3) / 4);
+        if (approxBytes <= 220 * 1024) break;
+        if (quality > 0.45) quality -= 0.1; else scale *= 0.8;
+      }
+      return { fileName: file.name.replace(/\.\w+$/, '.jpg'), fileData: dataUrl };
+    }
+
+    const fileInput = document.getElementById('fileInput');
+    document.getElementById('pickBtn').onclick = () => fileInput.click();
+    fileInput.onchange = () => handleFiles(fileInput.files);
+    const drop = document.getElementById('drop');
+    drop.ondragover = e => e.preventDefault();
+    drop.ondrop = e => { e.preventDefault(); handleFiles(e.dataTransfer.files); };
+
+    async function handleFiles(list) {
+      for (const f of list) {
+        if (!f.type.startsWith('image/') || compressedFiles.length >= 4) continue;
+        compressedFiles.push(await compressTo200KB(f));
+      }
+      renderThumbs();
+    }
+
+    function renderThumbs() {
+      const box = document.getElementById('thumbs');
+      box.innerHTML = '';
+      compressedFiles.forEach((f, i) => {
+        const d = document.createElement('div');
+        d.className = 'thumb';
+        d.innerHTML = `<img src="${f.fileData}"><button type="button">×</button>`;
+        d.querySelector('button').onclick = () => { compressedFiles.splice(i, 1); renderThumbs(); };
+        box.appendChild(d);
+      });
+    }
+
+    async function init() {
+      try {
+        const r = await (await fetch(API_URL)).json();
+        if (!r.success) return;
+        const s = r.settings || {};
+        document.getElementById('title').textContent = s.title || 'Đăng ký nhận quà';
+        document.getElementById('subtitle').textContent = s.subtitle || '';
+        if (s.notice) { const n = document.getElementById('noticeBox'); n.style.display = 'block'; n.textContent = s.notice; }
+        if (s.groupUrl) {
+          document.getElementById('groupBox').style.display = 'flex';
+          const gb = document.getElementById('groupBtn');
+          gb.href = s.groupUrl; gb.textContent = s.groupLabel || 'Vào group';
+        }
+        const limit = Number(s.limit || 0);
+        const badge = document.getElementById('badge');
+        const locked = Boolean(s.closed) || (limit > 0 && r.count >= limit);
+        badge.textContent = limit > 0 ? `Còn ${Math.max(0, limit - r.count)}/${limit} suất` : `Đã nhận ${r.count} bài`;
+        if (locked) {
+          document.getElementById('submitBtn').disabled = true;
+          document.getElementById('errMsg').textContent = s.closed ? 'Form đang tạm đóng.' : 'Đã đủ suất đăng ký.';
+        }
+        questions = Array.isArray(s.questions) ? s.questions : [];
+        const qBox = document.getElementById('qBox');
+        qBox.innerHTML = '';
+        questions.forEach((q, i) => {
+          const div = document.createElement('div');
+          div.className = 'field';
+          div.innerHTML = `<label>6. ${q.text} ${q.required ? '<span class="req">*</span>' : ''}</label><textarea data-qi="${i}" ${q.required ? 'required' : ''}></textarea>`;
+          qBox.appendChild(div);
+        });
+      } catch (e) {}
+    }
+
+    document.getElementById('form').onsubmit = async e => {
+      e.preventDefault();
+      const err = document.getElementById('errMsg');
+      err.textContent = '';
+      const tLink = document.getElementById('tLink').value.trim();
+      const fLink = document.getElementById('fLink').value.trim();
+      if (!/^https?:\/\/(www\.)?threads\.(com|net)\/.+/i.test(tLink)) {
+        err.textContent = 'Link Threads phải đúng tên miền threads.com hoặc threads.net.'; return;
+      }
+      if (!/^https?:\/\/(www\.)?(facebook\.com|fb\.com)\/.+/i.test(fLink)) {
+        err.textContent = 'Link Facebook phải đúng tên miền facebook.com hoặc fb.com.'; return;
+      }
+      if (!compressedFiles.length) { err.textContent = 'Vui lòng chọn ít nhất 1 ảnh proof.'; return; }
+
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true; btn.textContent = 'Đang gửi...';
+      try {
+        const answers = Array.from(document.querySelectorAll('#qBox textarea')).map(el => ({
+          question: questions[Number(el.dataset.qi)]?.text || '',
+          answer: el.value.trim()
+        }));
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'submit',
+            threadsName: document.getElementById('tName').value.trim(),
+            threadsLink: tLink,
+            fbName: document.getElementById('fName').value.trim(),
+            fbLink: fLink,
+            note: document.getElementById('note').value.trim(),
+            answers,
+            files: compressedFiles
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          localStorage.setItem(LOCK_KEY, '1');
+          document.getElementById('mainView').style.display = 'none';
+          document.getElementById('doneView').style.display = 'block';
+        } else {
+          err.textContent = data.message || 'Gửi thất bại.';
+          btn.disabled = false; btn.textContent = 'Gửi';
+        }
+      } catch (ex) {
+        err.textContent = 'Lỗi kết nối, thử lại nha.';
+        btn.disabled = false; btn.textContent = 'Gửi';
+      }
+    };
+    init();
+  </script>
+</body>
+</html>
